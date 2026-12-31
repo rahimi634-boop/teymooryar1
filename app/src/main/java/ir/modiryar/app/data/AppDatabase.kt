@@ -4,6 +4,7 @@ package ir.modiryar.app.data
 import android.content.Context
 import androidx.room.*
 import androidx.room.migration.Migration
+import androidx.room.withTransaction
 import androidx.sqlite.db.SupportSQLiteDatabase
 import kotlinx.coroutines.flow.Flow
 
@@ -16,6 +17,9 @@ interface EmployeeDao {
     @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insert(item: Employee)
 
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insertAll(items: List<Employee>)
+
     @Update
     suspend fun update(item: Employee)
 
@@ -24,6 +28,9 @@ interface EmployeeDao {
 
     @Query("SELECT COUNT(*) FROM employees")
     suspend fun count(): Int
+
+    @Query("SELECT * FROM employees WHERE nationalCode = :code LIMIT 1")
+    suspend fun findByNationalCode(code: String): Employee?
 
     @Query("DELETE FROM employees")
     suspend fun deleteAll()
@@ -74,6 +81,17 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun employees(): EmployeeDao
     abstract fun notes(): NoteDao
     abstract fun reminders(): ReminderDao
+
+    // حذف و درج اطلاعات همکاران در یک تراکنش امن
+    suspend fun replaceAllEmployees(items: List<Employee>) {
+        withTransaction {
+            employees().deleteAll()
+
+            if (items.isNotEmpty()) {
+                employees().insertAll(items)
+            }
+        }
+    }
 
     companion object {
 
