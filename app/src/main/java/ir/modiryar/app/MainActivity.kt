@@ -13,6 +13,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
@@ -576,46 +578,365 @@ private fun RemindersScreen(db: AppDatabase) {
 
 @Composable
 private fun ReportsScreen(db: AppDatabase) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+
     val staff by db.employees()
         .observeAll()
         .collectAsState(initial = emptyList())
 
     var schoolCode by remember { mutableStateOf("") }
+    var gender by remember { mutableStateOf("") }
+    var education by remember { mutableStateOf("") }
+    var fieldOfStudy by remember { mutableStateOf("") }
+    var jobTitle by remember { mutableStateOf("") }
+    var workplace by remember { mutableStateOf("") }
+    var currentStatus by remember { mutableStateOf("") }
 
-    val report = staff.filter {
-        schoolCode.isBlank() ||
-            it.schoolCode.contains(schoolCode, true)
+    var birthFrom by remember { mutableStateOf("") }
+    var birthTo by remember { mutableStateOf("") }
+    var hireFrom by remember { mutableStateOf("") }
+    var hireTo by remember { mutableStateOf("") }
+
+    val selectedColumns = remember {
+        mutableStateListOf<Int>().apply {
+            addAll(XlsxReportWriter.columns.indices.filter {
+                it != 22 && it != 23
+            })
+        }
+    }
+
+    var pendingReport by remember {
+        mutableStateOf<List<Employee>>(emptyList())
+    }
+    var pendingColumns by remember {
+        mutableStateOf<List<Int>>(emptyList())
+    }
+
+    val export = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument(
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+        )
+    ) { uri ->
+        if (uri != null) {
+            scope.launch {
+                try {
+                    withContext(Dispatchers.IO) {
+                        val output = context.contentResolver
+                            .openOutputStream(uri)
+                            ?: error("امکان ایجاد فایل وجود ندارد")
+
+                        XlsxReportWriter.write(
+                            output,
+                            pendingReport,
+                            pendingColumns
+                        )
+                    }
+
+                    Toast.makeText(
+                        context,
+                        "فایل Excel با موفقیت ذخیره شد.",
+                        Toast.LENGTH_LONG
+                    ).show()
+                } catch (e: Exception) {
+                    Toast.makeText(
+                        context,
+                        "خطا در ساخت گزارش: ${e.message}",
+                        Toast.LENGTH_LONG
+                    ).show()
+                }
+            }
+        }
+    }
+
+    fun normalizeDate(value: String): String {
+        return JalaliDates.asciiDigits(value)
+            .replace('-', '/')
+            .replace('.', '/')
+            .trim()
+    }
+
+    fun dateMatches(
+        value: String,
+        from: String,
+        to: String
+    ): Boolean {
+        val date = normalizeDate(value)
+        val start = normalizeDate(from)
+        val end = normalizeDate(to)
+
+        if (start.isNotBlank()) {
+            if (date.isBlank() || date < start) return false
+        }
+
+        if (end.isNotBlank()) {
+            if (date.isBlank() || date > end) return false
+        }
+
+        return true
+    }
+
+    val report = staff.filter { e ->
+        (schoolCode.isBlank() || e.schoolCode.contains(schoolCode.trim(), true)) &&
+        (gender.isBlank() || e.gender.contains(gender.trim(), true)) &&
+        (education.isBlank() || e.education.contains(education.trim(), true)) &&
+        (fieldOfStudy.isBlank() || e.fieldOfStudy.contains(fieldOfStudy.trim(), true)) &&
+        (jobTitle.isBlank() || e.jobTitle.contains(jobTitle.trim(), true)) &&
+        (workplace.isBlank() || e.workplace.contains(workplace.trim(), true)) &&
+        (currentStatus.isBlank() || e.currentStatus.contains(currentStatus.trim(), true)) &&
+        dateMatches(e.birthDateJalali, birthFrom, birthTo) &&
+        dateMatches(e.hireDateJalali, hireFrom, hireTo)
     }
 
     Column(
         Modifier
             .fillMaxSize()
+            .verticalScroll(rememberScrollState())
             .padding(12.dp)
     ) {
         Text(
-            "گزارش همکاران",
+            "گزارش‌ساز همکاران",
             style = MaterialTheme.typography.titleLarge
+        )
+
+        Spacer(Modifier.height(8.dp))
+
+        Text(
+            "فیلترهای گزارش",
+            style = MaterialTheme.typography.titleMedium
         )
 
         OutlinedTextField(
             schoolCode,
             { schoolCode = it },
             Modifier.fillMaxWidth(),
-            label = { Text("فیلتر بر اساس کد مدرسه") }
+            label = { Text("کد مدرسه") },
+            singleLine = true
         )
 
-        Text("تعداد کل: ${staff.size}")
-        Text("تعداد در گزارش: ${report.size}")
+        OutlinedTextField(
+            gender,
+            { gender = it },
+            Modifier.fillMaxWidth(),
+            label = { Text("جنسیت؛ مثلاً مرد یا زن") },
+            singleLine = true
+        )
 
-        LazyColumn {
-            items(report, key = { it.id }) { e ->
-                ListItem(
-                    headlineContent = { Text(e.fullName) },
-                    supportingContent = {
-                        Text("${e.schoolCode} | ${e.jobTitle} | ${e.personnelCode}")
-                    }
+        OutlinedTextField(
+            education,
+            { education = it },
+            Modifier.fillMaxWidth(),
+            label = { Text("مدرک تحصیلی") },
+            singleLine = true
+        )
+
+        OutlinedTextField(
+            fieldOfStudy,
+            { fieldOfStudy = it },
+            Modifier.fillMaxWidth(),
+            label = { Text("رشته تحصیلی") },
+            singleLine = true
+        )
+
+        OutlinedTextField(
+            jobTitle,
+            { jobTitle = it },
+            Modifier.fillMaxWidth(),
+            label = { Text("سمت") },
+            singleLine = true
+        )
+
+        OutlinedTextField(
+            workplace,
+            { workplace = it },
+            Modifier.fillMaxWidth(),
+            label = { Text("محل کار") },
+            singleLine = true
+        )
+
+        OutlinedTextField(
+            currentStatus,
+            { currentStatus = it },
+            Modifier.fillMaxWidth(),
+            label = { Text("وضعیت جاری") },
+            singleLine = true
+        )
+
+        Spacer(Modifier.height(12.dp))
+
+        Text(
+            "محدوده تاریخ تولد شمسی",
+            style = MaterialTheme.typography.titleMedium
+        )
+
+        OutlinedTextField(
+            birthFrom,
+            { birthFrom = it },
+            Modifier.fillMaxWidth(),
+            label = { Text("از تاریخ تولد؛ مثال ۱۳۶۰/۰۱/۰۱") },
+            singleLine = true
+        )
+
+        OutlinedTextField(
+            birthTo,
+            { birthTo = it },
+            Modifier.fillMaxWidth(),
+            label = { Text("تا تاریخ تولد؛ مثال ۱۳۷۰/۱۲/۲۹") },
+            singleLine = true
+        )
+
+        Spacer(Modifier.height(8.dp))
+
+        Text(
+            "محدوده تاریخ استخدام شمسی",
+            style = MaterialTheme.typography.titleMedium
+        )
+
+        OutlinedTextField(
+            hireFrom,
+            { hireFrom = it },
+            Modifier.fillMaxWidth(),
+            label = { Text("از تاریخ استخدام") },
+            singleLine = true
+        )
+
+        OutlinedTextField(
+            hireTo,
+            { hireTo = it },
+            Modifier.fillMaxWidth(),
+            label = { Text("تا تاریخ استخدام") },
+            singleLine = true
+        )
+
+        Spacer(Modifier.height(12.dp))
+
+        Card(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(12.dp)) {
+                Text(
+                    "پیش‌نمایش گزارش",
+                    style = MaterialTheme.typography.titleMedium
+                )
+
+                Text("تعداد کل همکاران: ${staff.size}")
+                Text(
+                    "تعداد افراد مطابق فیلترها: ${report.size}",
+                    style = MaterialTheme.typography.titleMedium
                 )
             }
+        }
+
+        Spacer(Modifier.height(12.dp))
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                "ستون‌های خروجی Excel",
+                style = MaterialTheme.typography.titleMedium
+            )
+
+            TextButton(
+                onClick = {
+                    selectedColumns.clear()
+                    selectedColumns.addAll(XlsxReportWriter.columns.indices)
+                }
+            ) {
+                Text("انتخاب همه")
+            }
+        }
+
+        Text(
+            "ستون‌های شماره حساب و شبا به‌صورت پیش‌فرض انتخاب نشده‌اند.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.secondary
+        )
+
+        XlsxReportWriter.columns.forEachIndexed { index, column ->
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable {
+                        if (index in selectedColumns) {
+                            selectedColumns.remove(index)
+                        } else {
+                            selectedColumns.add(index)
+                        }
+                    }
+                    .padding(vertical = 2.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Checkbox(
+                    checked = index in selectedColumns,
+                    onCheckedChange = { checked ->
+                        if (checked && index !in selectedColumns) {
+                            selectedColumns.add(index)
+                        } else if (!checked) {
+                            selectedColumns.remove(index)
+                        }
+                    }
+                )
+
+                Text(
+                    column.title,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+        }
+
+        Spacer(Modifier.height(12.dp))
+
+        Button(
+            onClick = {
+                if (selectedColumns.isEmpty()) {
+                    Toast.makeText(
+                        context,
+                        "حداقل یک ستون انتخاب کن.",
+                        Toast.LENGTH_LONG
+                    ).show()
+                } else if (report.isEmpty()) {
+                    Toast.makeText(
+                        context,
+                        "هیچ همکاری با این فیلترها پیدا نشد.",
+                        Toast.LENGTH_LONG
+                    ).show()
+                } else {
+                    pendingReport = report.toList()
+                    pendingColumns = selectedColumns.sorted().toList()
+                    export.launch("gozaresh_hamkaran.xlsx")
+                }
+            },
+            modifier = Modifier.fillMaxWidth(),
+            enabled = selectedColumns.isNotEmpty() && report.isNotEmpty()
+        ) {
+            Icon(Icons.Default.FileDownload, contentDescription = null)
+            Spacer(Modifier.width(8.dp))
+            Text("ساخت و ذخیره فایل Excel")
+        }
+
+        Spacer(Modifier.height(16.dp))
+
+        Text(
+            "پیش‌نمایش افراد گزارش",
+            style = MaterialTheme.typography.titleMedium
+        )
+
+        report.take(30).forEach { e ->
+            ListItem(
+                headlineContent = { Text(e.fullName) },
+                supportingContent = {
+                    Text("${e.schoolCode} | ${e.jobTitle} | ${e.personnelCode}")
+                }
+            )
+            HorizontalDivider()
+        }
+
+        if (report.size > 30) {
+            Text(
+                "برای نمایش کامل ${report.size} نفر، فایل Excel را بساز.",
+                modifier = Modifier.padding(8.dp)
+            )
         }
     }
 }
