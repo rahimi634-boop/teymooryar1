@@ -1,3 +1,4 @@
+
 package ir.modiryar.app.data
 
 import androidx.room.Entity
@@ -6,20 +7,24 @@ import androidx.room.PrimaryKey
 @Entity(tableName = "employees")
 data class Employee(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
-    val firstName: String,
-    val lastName: String,
-    val fatherName: String = "",
     val nationalCode: String = "",
     val personnelCode: String = "",
+    val firstName: String = "",
+    val lastName: String = "",
+    val fatherName: String = "",
+    val gender: String = "",
     val phone: String = "",
     val education: String = "",
     val fieldOfStudy: String = "",
     val jobTitle: String = "",
-    val department: String = "",
+    val schoolCode: String = "",
     val birthCity: String = "",
     val birthDateJalali: String = "",
     val hireDateJalali: String = ""
-) { val fullName: String get() = "$firstName $lastName".trim() }
+) {
+    val fullName: String
+        get() = "$firstName $lastName".trim()
+}
 
 @Entity(tableName = "notes")
 data class Note(
