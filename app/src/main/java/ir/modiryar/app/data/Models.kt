@@ -25,7 +25,29 @@ data class Employee(
     val birthDateJalali: String = "",
     val hireDateJalali: String = "",
     @ColumnInfo(name = "department")
-    val legacyDepartment: String = ""
+    val legacyDepartment: String = "",
+
+    // اطلاعات تکمیلی
+    @ColumnInfo(defaultValue = "''")
+    val workplace: String = "",
+    @ColumnInfo(defaultValue = "''")
+    val maritalStatus: String = "",
+    @ColumnInfo(defaultValue = "0")
+    val childrenCount: Int = 0,
+    @ColumnInfo(defaultValue = "''")
+    val insuranceType: String = "",
+    @ColumnInfo(defaultValue = "''")
+    val serviceRecord: String = "",
+    @ColumnInfo(defaultValue = "''")
+    val isargariStatus: String = "",
+    @ColumnInfo(defaultValue = "''")
+    val currentStatus: String = "",
+    @ColumnInfo(defaultValue = "''")
+    val organizationalUnit: String = "",
+    @ColumnInfo(defaultValue = "''")
+    val accountNumber: String = "",
+    @ColumnInfo(defaultValue = "''")
+    val iban: String = ""
 ) {
     val fullName: String
         get() = "$firstName $lastName".trim()
