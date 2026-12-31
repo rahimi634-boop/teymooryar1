@@ -1,6 +1,7 @@
 
 package ir.modiryar.app.data
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.PrimaryKey
 
@@ -12,15 +13,19 @@ data class Employee(
     val firstName: String = "",
     val lastName: String = "",
     val fatherName: String = "",
+    @ColumnInfo(defaultValue = "''")
     val gender: String = "",
     val phone: String = "",
     val education: String = "",
     val fieldOfStudy: String = "",
     val jobTitle: String = "",
+    @ColumnInfo(defaultValue = "''")
     val schoolCode: String = "",
     val birthCity: String = "",
     val birthDateJalali: String = "",
-    val hireDateJalali: String = ""
+    val hireDateJalali: String = "",
+    @ColumnInfo(name = "department")
+    val legacyDepartment: String = ""
 ) {
     val fullName: String
         get() = "$firstName $lastName".trim()
