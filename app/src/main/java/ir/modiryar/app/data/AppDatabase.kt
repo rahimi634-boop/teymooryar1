@@ -1,48 +1,104 @@
 
 package ir.modiryar.app.data
 
-import androidx.room.ColumnInfo
-import androidx.room.Entity
-import androidx.room.PrimaryKey
+import android.content.Context
+import androidx.room.*
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
+import kotlinx.coroutines.flow.Flow
 
-@Entity(tableName = "employees")
-data class Employee(
-    @PrimaryKey(autoGenerate = true) val id: Long = 0,
-    val nationalCode: String = "",
-    val personnelCode: String = "",
-    val firstName: String = "",
-    val lastName: String = "",
-    val fatherName: String = "",
-    val gender: String = "",
-    val phone: String = "",
-    val education: String = "",
-    val fieldOfStudy: String = "",
-    val jobTitle: String = "",
-    val schoolCode: String = "",
-    val birthCity: String = "",
-    val birthDateJalali: String = "",
-    val hireDateJalali: String = "",
-    @ColumnInfo(name = "department")
-    val legacyDepartment: String = ""
-) {
-    val fullName: String
-        get() = "$firstName $lastName".trim()
+@Dao
+interface EmployeeDao {
+
+    @Query("SELECT * FROM employees ORDER BY lastName, firstName")
+    fun observeAll(): Flow<List<Employee>>
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insert(item: Employee)
+
+    @Update
+    suspend fun update(item: Employee)
+
+    @Delete
+    suspend fun delete(item: Employee)
+
+    @Query("SELECT COUNT(*) FROM employees")
+    suspend fun count(): Int
 }
 
-@Entity(tableName = "notes")
-data class Note(
-    @PrimaryKey(autoGenerate = true) val id: Long = 0,
-    val title: String,
-    val body: String,
-    val createdAt: Long = System.currentTimeMillis()
-)
+@Dao
+interface NoteDao {
 
-@Entity(tableName = "reminders")
-data class Reminder(
-    @PrimaryKey(autoGenerate = true) val id: Long = 0,
-    val title: String,
-    val details: String = "",
-    val jalaliDate: String,
-    val time: String,
-    val repeatType: String
+    @Query("SELECT * FROM notes ORDER BY createdAt DESC")
+    fun observeAll(): Flow<List<Note>>
+
+    @Insert
+    suspend fun insert(item: Note)
+
+    @Update
+    suspend fun update(item: Note)
+
+    @Delete
+    suspend fun delete(item: Note)
+}
+
+@Dao
+interface ReminderDao {
+
+    @Query("SELECT * FROM reminders ORDER BY jalaliDate, time")
+    fun observeAll(): Flow<List<Reminder>>
+
+    @Insert
+    suspend fun insert(item: Reminder)
+
+    @Update
+    suspend fun update(item: Reminder)
+
+    @Delete
+    suspend fun delete(item: Reminder)
+}
+
+@Database(
+    entities = [Employee::class, Note::class, Reminder::class],
+    version = 2,
+    exportSchema = false
 )
+abstract class AppDatabase : RoomDatabase() {
+
+    abstract fun employees(): EmployeeDao
+    abstract fun notes(): NoteDao
+    abstract fun reminders(): ReminderDao
+
+    companion object {
+
+        private val MIGRATION_1_2 = object : Migration(1, 2) {
+
+            override fun migrate(db: SupportSQLiteDatabase) {
+
+                db.execSQL(
+                    "ALTER TABLE employees ADD COLUMN gender TEXT NOT NULL DEFAULT ''"
+                )
+
+                db.execSQL(
+                    "ALTER TABLE employees ADD COLUMN schoolCode TEXT NOT NULL DEFAULT ''"
+                )
+            }
+        }
+
+        @Volatile
+        private var instance: AppDatabase? = null
+
+        fun get(context: Context): AppDatabase =
+            instance ?: synchronized(this) {
+
+                instance ?: Room.databaseBuilder(
+                    context.applicationContext,
+                    AppDatabase::class.java,
+                    "teymooryar.db"
+                )
+                    .addMigrations(MIGRATION_1_2)
+                    .build()
+                    .also { instance = it }
+            }
+    }
+}
