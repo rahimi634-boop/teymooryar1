@@ -24,6 +24,12 @@ interface EmployeeDao {
 
     @Query("SELECT COUNT(*) FROM employees")
     suspend fun count(): Int
+
+    @Query("DELETE FROM employees")
+    suspend fun deleteAll()
+
+    @Query("DELETE FROM employees WHERE schoolCode = :code")
+    suspend fun deleteBySchoolCode(code: String)
 }
 
 @Dao
@@ -60,7 +66,7 @@ interface ReminderDao {
 
 @Database(
     entities = [Employee::class, Note::class, Reminder::class],
-    version = 2,
+    version = 3,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -72,16 +78,28 @@ abstract class AppDatabase : RoomDatabase() {
     companion object {
 
         private val MIGRATION_1_2 = object : Migration(1, 2) {
-
             override fun migrate(db: SupportSQLiteDatabase) {
-
                 db.execSQL(
                     "ALTER TABLE employees ADD COLUMN gender TEXT NOT NULL DEFAULT ''"
                 )
-
                 db.execSQL(
                     "ALTER TABLE employees ADD COLUMN schoolCode TEXT NOT NULL DEFAULT ''"
                 )
+            }
+        }
+
+        private val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE employees ADD COLUMN workplace TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE employees ADD COLUMN maritalStatus TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE employees ADD COLUMN childrenCount INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE employees ADD COLUMN insuranceType TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE employees ADD COLUMN serviceRecord TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE employees ADD COLUMN isargariStatus TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE employees ADD COLUMN currentStatus TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE employees ADD COLUMN organizationalUnit TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE employees ADD COLUMN accountNumber TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE employees ADD COLUMN iban TEXT NOT NULL DEFAULT ''")
             }
         }
 
@@ -90,13 +108,12 @@ abstract class AppDatabase : RoomDatabase() {
 
         fun get(context: Context): AppDatabase =
             instance ?: synchronized(this) {
-
                 instance ?: Room.databaseBuilder(
                     context.applicationContext,
                     AppDatabase::class.java,
                     "teymooryar.db"
                 )
-                    .addMigrations(MIGRATION_1_2)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
                     .build()
                     .also { instance = it }
             }
