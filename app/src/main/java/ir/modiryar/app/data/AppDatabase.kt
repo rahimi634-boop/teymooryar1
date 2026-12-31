@@ -1,0 +1,42 @@
+package ir.modiryar.app.data
+
+import android.content.Context
+import androidx.room.*
+import kotlinx.coroutines.flow.Flow
+
+@Dao
+interface EmployeeDao {
+    @Query("SELECT * FROM employees ORDER BY lastName, firstName")
+    fun observeAll(): Flow<List<Employee>>
+    @Insert(onConflict = OnConflictStrategy.ABORT) suspend fun insert(item: Employee)
+    @Update suspend fun update(item: Employee)
+    @Delete suspend fun delete(item: Employee)
+    @Query("SELECT COUNT(*) FROM employees") suspend fun count(): Int
+}
+@Dao
+interface NoteDao {
+    @Query("SELECT * FROM notes ORDER BY createdAt DESC") fun observeAll(): Flow<List<Note>>
+    @Insert suspend fun insert(item: Note)
+    @Update suspend fun update(item: Note)
+    @Delete suspend fun delete(item: Note)
+}
+@Dao
+interface ReminderDao {
+    @Query("SELECT * FROM reminders ORDER BY jalaliDate, time") fun observeAll(): Flow<List<Reminder>>
+    @Insert suspend fun insert(item: Reminder)
+    @Update suspend fun update(item: Reminder)
+    @Delete suspend fun delete(item: Reminder)
+}
+@Database(entities = [Employee::class, Note::class, Reminder::class], version = 1, exportSchema = false)
+abstract class AppDatabase : RoomDatabase() {
+    abstract fun employees(): EmployeeDao
+    abstract fun notes(): NoteDao
+    abstract fun reminders(): ReminderDao
+    companion object {
+        @Volatile private var instance: AppDatabase? = null
+        fun get(context: Context): AppDatabase = instance ?: synchronized(this) {
+            instance ?: Room.databaseBuilder(context.applicationContext, AppDatabase::class.java, "teymooryar.db")
+                .build().also { instance = it }
+        }
+    }
+}

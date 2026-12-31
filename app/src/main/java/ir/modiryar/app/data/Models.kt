@@ -1,0 +1,40 @@
+package ir.modiryar.app.data
+
+import androidx.room.Entity
+import androidx.room.PrimaryKey
+
+@Entity(tableName = "employees")
+data class Employee(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val firstName: String,
+    val lastName: String,
+    val fatherName: String = "",
+    val nationalCode: String = "",
+    val personnelCode: String = "",
+    val phone: String = "",
+    val education: String = "",
+    val fieldOfStudy: String = "",
+    val jobTitle: String = "",
+    val department: String = "",
+    val birthCity: String = "",
+    val birthDateJalali: String = "",
+    val hireDateJalali: String = ""
+) { val fullName: String get() = "$firstName $lastName".trim() }
+
+@Entity(tableName = "notes")
+data class Note(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val title: String,
+    val body: String,
+    val createdAt: Long = System.currentTimeMillis()
+)
+
+@Entity(tableName = "reminders")
+data class Reminder(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val title: String,
+    val details: String = "",
+    val jalaliDate: String,
+    val time: String,
+    val repeatType: String
+)
