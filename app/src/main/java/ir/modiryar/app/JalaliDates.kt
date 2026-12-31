@@ -1,60 +1,127 @@
 
 package ir.modiryar.app
 
-import com.ibm.icu.util.Calendar
-import com.ibm.icu.util.PersianCalendar
+import java.util.Calendar
+import java.util.TimeZone
 
 object JalaliDates {
 
     fun today(): String {
-        val c = PersianCalendar()
+        val calendar = Calendar.getInstance(TimeZone.getDefault())
+
+        val gy = calendar.get(Calendar.YEAR)
+        val gm = calendar.get(Calendar.MONTH) + 1
+        val gd = calendar.get(Calendar.DAY_OF_MONTH)
+
+        val jalali = gregorianToJalali(gy, gm, gd)
+
         return "%04d/%02d/%02d".format(
-            c.get(Calendar.YEAR),
-            c.get(Calendar.MONTH) + 1,
-            c.get(Calendar.DAY_OF_MONTH)
+            jalali[0], jalali[1], jalali[2]
         )
     }
 
-    fun asciiDigits(value: String): String = value.map {
-        when (it) {
-            in '۰'..'۹' -> ('0'.code + it.code - '۰'.code).toChar()
-            in '٠'..'٩' -> ('0'.code + it.code - '٠'.code).toChar()
-            else -> it
-        }
-    }.joinToString("")
+    fun asciiDigits(value: String): String {
+        return value.map {
+            when (it) {
+                in '۰'..'۹' ->
+                    ('0'.code + it.code - '۰'.code).toChar()
+                in '٠'..'٩' ->
+                    ('0'.code + it.code - '٠'.code).toChar()
+                else -> it
+            }
+        }.joinToString("")
+    }
 
     fun monthDay(value: String): String? {
         val p = asciiDigits(value).split('/', '-', '.')
         if (p.size != 3) return null
 
-        val m = p[1].toIntOrNull() ?: return null
-        val d = p[2].toIntOrNull() ?: return null
+        val month = p[1].toIntOrNull() ?: return null
+        val day = p[2].toIntOrNull() ?: return null
 
-        if (m !in 1..12 || d !in 1..31) return null
-        return "%02d/%02d".format(m, d)
+        if (month !in 1..12) return null
+
+        val maxDay = if (month <= 6) 31 else 30
+        if (day !in 1..maxDay) return null
+
+        return "%02d/%02d".format(month, day)
     }
 
     fun age(value: String): Int? {
         val p = asciiDigits(value).split('/', '-', '.')
         if (p.size != 3) return null
 
-        val y = p[0].toIntOrNull() ?: return null
-        val m = p[1].toIntOrNull() ?: return null
-        val d = p[2].toIntOrNull() ?: return null
+        val year = p[0].toIntOrNull() ?: return null
+        val month = p[1].toIntOrNull() ?: return null
+        val day = p[2].toIntOrNull() ?: return null
 
-        val now = PersianCalendar()
-        var result = now.get(Calendar.YEAR) - y
+        if (month !in 1..12) return null
+        if (day !in 1..if (month <= 6) 31 else 30) return null
 
-        val nm = now.get(Calendar.MONTH) + 1
-        val nd = now.get(Calendar.DAY_OF_MONTH)
+        val now = today().split("/")
+        val currentYear = now[0].toInt()
+        val currentMonth = now[1].toInt()
+        val currentDay = now[2].toInt()
 
-        if (nm < m || (nm == m && nd < d)) result--
+        var result = currentYear - year
 
-        return result.takeIf {
-            it >= 0 && m in 1..12 && d in 1..31
+        if (currentMonth < month ||
+            (currentMonth == month && currentDay < day)
+        ) {
+            result--
         }
+
+        return result.takeIf { it >= 0 }
     }
 
-    fun isBirthday(value: String): Boolean =
-        monthDay(value) == monthDay(today())
+    fun isBirthday(value: String): Boolean {
+        return monthDay(value) == monthDay(today())
+    }
+
+    private fun gregorianToJalali(
+        gy: Int,
+        gm: Int,
+        gd: Int
+    ): IntArray {
+
+        val gDays = intArrayOf(
+            0, 31, 59, 90, 120, 151,
+            181, 212, 243, 273, 304, 334
+        )
+
+        var jy = if (gy > 1600) 979 else 0
+        val year = if (gy > 1600) gy - 1600 else gy - 621
+
+        val gy2 = if (gm > 2) year + 1 else year
+
+        var days = 365 * year +
+            (gy2 + 3) / 4 -
+            (gy2 + 99) / 100 +
+            (gy2 + 399) / 400 -
+            80 + gd + gDays[gm - 1]
+
+        jy += 33 * (days / 12053)
+        days %= 12053
+
+        jy += 4 * (days / 1461)
+        days %= 1461
+
+        if (days > 365) {
+            jy += (days - 1) / 365
+            days = (days - 1) % 365
+        }
+
+        val jm: Int
+        val jd: Int
+
+        if (days < 186) {
+            jm = 1 + days / 31
+            jd = 1 + days % 31
+        } else {
+            jm = 7 + (days - 186) / 30
+            jd = 1 + (days - 186) % 30
+        }
+
+        return intArrayOf(jy, jm, jd)
+    }
 }
