@@ -85,6 +85,14 @@ private fun normalizeImportHeader(value: String): String {
         .replace('ي', 'ی')
         .replace('ك', 'ک')
         .replace("مدرک تحصیلی", "مدرک")
+        .replace("نوع تاهل", "نوع تأهل")
+}
+
+private fun normalizedImportRow(row: List<String>): List<String> {
+    return row
+        .take(24)
+        .map { it.trim() } +
+        List((24 - row.size).coerceAtLeast(0)) { "" }
 }
 
 private fun employeeFromImportRow(c: List<String>): Employee {
@@ -132,6 +140,7 @@ private fun mergeEmployee(
         oldValue: String
     ): String {
         val selected = updateAll || index in selectedFields
+
         return if (selected && newValue.isNotBlank()) {
             newValue
         } else {
@@ -203,22 +212,26 @@ fun EmployeeImportDialog(
     }
 
     val records = remember(rows, headerValid) {
-        val dataRows = rows.drop(1)
+        val dataRows = rows.drop(1).filter { row ->
+            row.any { it.isNotBlank() }
+        }
+
         val seen = mutableSetOf<String>()
 
-        dataRows.map { row ->
+        dataRows.map { originalRow ->
+            val row = normalizedImportRow(originalRow)
             val employee = employeeFromImportRow(row)
             val code = employee.nationalCode
 
-            val childrenText = row.getOrElse(16) { "" }.trim()
+            val childrenText = row[16].trim()
             val childrenProvided = childrenText.isNotEmpty()
 
             val reason = when {
                 !headerValid ->
                     "سرستون‌های فایل معتبر نیستند"
 
-                row.size != 24 ->
-                    "تعداد ستون‌های این ردیف باید دقیقاً ۲۴ باشد"
+                originalRow.size > 24 ->
+                    "تعداد ستون‌های این ردیف بیشتر از ۲۴ است"
 
                 code.isBlank() ->
                     "کد ملی خالی است"
@@ -244,7 +257,7 @@ fun EmployeeImportDialog(
     val existingByCode = remember(existingEmployees) {
         existingEmployees
             .filter { it.nationalCode.isNotBlank() }
-            .associateBy { it.nationalCode }
+            .associateBy { it.nationalCode.trim() }
     }
 
     val validRecords = records.filter { it.valid }
@@ -269,12 +282,11 @@ fun EmployeeImportDialog(
         mode,
         selectedFields.toList()
     ) {
-        val valid = validRecords
         val selected = selectedFields.toSet()
 
         when (mode) {
             ImportMode.ADD -> {
-                valid
+                validRecords
                     .filter {
                         it.employee.nationalCode !in existingByCode
                     }
@@ -282,7 +294,7 @@ fun EmployeeImportDialog(
             }
 
             ImportMode.REPLACE -> {
-                valid.map { it.employee }
+                validRecords.map { it.employee }
             }
 
             ImportMode.UPDATE_ALL,
@@ -292,7 +304,7 @@ fun EmployeeImportDialog(
                 if (!updateAll && selected.isEmpty()) {
                     emptyList()
                 } else {
-                    valid.mapNotNull { record ->
+                    validRecords.mapNotNull { record ->
                         val incoming = record.employee
                         val old = existingByCode[incoming.nationalCode]
                             ?: return@mapNotNull null
@@ -399,7 +411,7 @@ fun EmployeeImportDialog(
                 }
 
                 Text(
-                    "سلول‌های خالی در به‌روزرسانی، اطلاعات قبلی را حفظ می‌کنند.",
+                    "در حالت به‌روزرسانی، سلول‌های خالی اطلاعات قبلی را پاک نمی‌کنند. در حالت افزودن، فیلدهای متنی خالی همان‌طور خالی ثبت می‌شوند.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -422,7 +434,9 @@ fun EmployeeImportDialog(
                         ) {
                             Text(
                                 record.employee.fullName.ifBlank {
-                                    record.employee.nationalCode
+                                    record.employee.nationalCode.ifBlank {
+                                        "رکورد بدون نام و کد ملی"
+                                    }
                                 },
                                 style = MaterialTheme.typography.bodyMedium
                             )
