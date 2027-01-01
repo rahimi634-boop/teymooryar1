@@ -246,8 +246,7 @@ private fun StaffScreen(db: AppDatabase) {
     db = db,
     employeeCount = staff.size
 )
-        )
-
+        
         val filtered = staff.filter {
             "${it.fullName} ${it.nationalCode} ${it.personnelCode} ${it.schoolCode}"
                 .contains(query, true)
