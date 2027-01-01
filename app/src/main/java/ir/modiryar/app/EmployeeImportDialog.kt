@@ -79,20 +79,81 @@ private val importFieldNames = listOf(
 )
 
 private fun normalizeImportHeader(value: String): String {
-    return value
-        .removePrefix("\uFEFF")
-        .trim()
+    return java.text.Normalizer.normalize(
+        value,
+        java.text.Normalizer.Form.NFKC
+    )
+        .replace("\uFEFF", "")
         .replace('ي', 'ی')
+        .replace('ى', 'ی')
         .replace('ك', 'ک')
-        .replace("مدرک تحصیلی", "مدرک")
-        .replace("نوع تاهل", "نوع تأهل")
+        .replace('أ', 'ا')
+        .replace('إ', 'ا')
+        .replace('آ', 'ا')
+        .replace('ۀ', 'ه')
+        .replace('ة', 'ه')
+        .replace(
+            Regex("[\\u064B-\\u065F\\u0670]"),
+            ""
+        )
+        .replace(
+            Regex("[\\u200B-\\u200F\\u202A-\\u202E\\u2066-\\u2069]"),
+            ""
+        )
+        .replace(
+            Regex("[\\s_\\-ـ()\\[\\]{}:؛;,.،/\\\\]+"),
+            ""
+        )
+        .lowercase()
+        .let { normalized ->
+            when (normalized) {
+                "مدرکتحصیلی" -> "مدرک"
+                "نوعتاهل" -> "نوعتاهل"
+                else -> normalized
+            }
+        }
 }
 
-private fun normalizedImportRow(row: List<String>): List<String> {
-    return row
-        .take(24)
-        .map { it.trim() } +
-        List((24 - row.size).coerceAtLeast(0)) { "" }
+/*
+ * خروجی این تابع برای هر فیلد مقصد، شماره ستون متناظر
+ * در فایل ورودی را نگه می‌دارد.
+ *
+ * مقدار -1 یعنی این ستون در فایل وجود ندارد و باید خالی باشد.
+ */
+private fun buildImportColumnMap(
+    header: List<String>
+): List<Int>? {
+    val normalizedHeader = header.map {
+        normalizeImportHeader(it)
+    }
+
+    val normalizedExpected = importHeaders.map {
+        normalizeImportHeader(it)
+    }
+
+    val knownHeaders = normalizedExpected.toSet()
+
+    val duplicateKnownHeaders = normalizedHeader
+        .filter { it in knownHeaders }
+        .groupingBy { it }
+        .eachCount()
+        .filterValues { it > 1 }
+
+    if (duplicateKnownHeaders.isNotEmpty()) {
+        return null
+    }
+
+    val nationalCodeIndex = normalizedHeader.indexOf(
+        normalizeImportHeader("کد ملی")
+    )
+
+    if (nationalCodeIndex < 0) {
+        return null
+    }
+
+    return normalizedExpected.map { expected ->
+        normalizedHeader.indexOf(expected)
+    }
 }
 
 private fun employeeFromImportRow(c: List<String>): Employee {
@@ -201,17 +262,25 @@ fun EmployeeImportDialog(
         }
     }
 
-    val headerValid = remember(rows) {
-        val header = rows.firstOrNull() ?: emptyList()
-
-        header.size == 24 &&
-            header.indices.all { index ->
-                normalizeImportHeader(header[index]) ==
-                    normalizeImportHeader(importHeaders[index])
-            }
+    val columnMap = remember(rows) {
+        buildImportColumnMap(
+            rows.firstOrNull() ?: emptyList()
+        )
     }
 
-    val records = remember(rows, headerValid) {
+    val headerValid = columnMap != null
+
+    val missingHeaders = remember(columnMap) {
+        if (columnMap == null) {
+            emptyList()
+        } else {
+            importHeaders.indices
+                .filter { columnMap[it] < 0 }
+                .map { importHeaders[it] }
+        }
+    }
+
+    val records = remember(rows, columnMap) {
         val dataRows = rows.drop(1).filter { row ->
             row.any { it.isNotBlank() }
         }
@@ -219,24 +288,35 @@ fun EmployeeImportDialog(
         val seen = mutableSetOf<String>()
 
         dataRows.map { originalRow ->
-            val row = normalizedImportRow(originalRow)
-            val employee = employeeFromImportRow(row)
-            val code = employee.nationalCode
+            val mappedRow = if (columnMap != null) {
+                importHeaders.indices.map { targetIndex ->
+                    val sourceIndex = columnMap[targetIndex]
 
-            val childrenText = row[16].trim()
+                    if (sourceIndex >= 0) {
+                        originalRow.getOrElse(sourceIndex) { "" }.trim()
+                    } else {
+                        ""
+                    }
+                }
+            } else {
+                List(24) { "" }
+            }
+
+            val employee = employeeFromImportRow(mappedRow)
+            val code = employee.nationalCode.trim()
+
+            val childrenText = mappedRow[16].trim()
             val childrenProvided = childrenText.isNotEmpty()
 
             val reason = when {
                 !headerValid ->
-                    "سرستون‌های فایل معتبر نیستند"
-
-                originalRow.size > 24 ->
-                    "تعداد ستون‌های این ردیف بیشتر از ۲۴ است"
+                    "سرستون کد ملی پیدا نشد یا سرستون تکراری وجود دارد"
 
                 code.isBlank() ->
                     "کد ملی خالی است"
 
-                childrenProvided && childrenText.toIntOrNull() == null ->
+                childrenProvided &&
+                    childrenText.toIntOrNull() == null ->
                     "تعداد فرزند باید عدد صحیح باشد"
 
                 !seen.add(code) ->
@@ -342,8 +422,17 @@ fun EmployeeImportDialog(
 
                 if (!headerValid) {
                     Text(
-                        "سرستون فایل با قالب ۲۴ ستونی تیموریار مطابقت ندارد. ورود اطلاعات امکان‌پذیر نیست.",
+                        "سرستون کد ملی پیدا نشد یا سرستون تکراری وجود دارد. لطفاً ردیف اول فایل را بررسی کن.",
                         color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
+
+                if (missingHeaders.isNotEmpty()) {
+                    Text(
+                        "این ستون‌ها در فایل وجود ندارند و خالی در نظر گرفته می‌شوند: " +
+                            missingHeaders.joinToString("، "),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                         style = MaterialTheme.typography.bodySmall
                     )
                 }
@@ -411,7 +500,7 @@ fun EmployeeImportDialog(
                 }
 
                 Text(
-                    "در حالت به‌روزرسانی، سلول‌های خالی اطلاعات قبلی را پاک نمی‌کنند. در حالت افزودن، فیلدهای متنی خالی همان‌طور خالی ثبت می‌شوند.",
+                    "در حالت به‌روزرسانی، سلول‌های خالی اطلاعات قبلی را حفظ می‌کنند. در حالت افزودن، فیلدهای متنی خالی باقی می‌مانند.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
