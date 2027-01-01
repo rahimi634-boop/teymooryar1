@@ -1,7 +1,6 @@
 
 package ir.modiryar.app
 
-import android.icu.util.PersianCalendar
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -34,7 +33,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import java.util.Calendar
-import java.util.Locale
 import java.util.TimeZone
 
 private val jalaliMonthNames = listOf(
@@ -49,19 +47,85 @@ private val jalaliWeekDays = listOf(
     "چهارشنبه", "پنجشنبه", "جمعه"
 )
 
-private fun persianCalendar(
-    year: Int,
-    month: Int,
-    day: Int = 1
-): PersianCalendar {
-    return PersianCalendar(
-        TimeZone.getDefault(),
-        Locale("fa", "IR")
-    ).apply {
-        set(Calendar.YEAR, year)
-        set(Calendar.MONTH, month - 1)
-        set(Calendar.DAY_OF_MONTH, day)
+private fun jalaliToGregorian(
+    jalaliYear: Int,
+    jalaliMonth: Int,
+    jalaliDay: Int
+): IntArray {
+    var jy = jalaliYear + 1595
+
+    var days = -355668 +
+        365 * jy +
+        (jy / 33) * 8 +
+        ((jy % 33 + 3) / 4) +
+        jalaliDay
+
+    days += if (jalaliMonth < 7) {
+        (jalaliMonth - 1) * 31
+    } else {
+        (jalaliMonth - 7) * 30 + 186
     }
+
+    var gy = 400 * (days / 146097)
+    days %= 146097
+
+    if (days > 36524) {
+        gy += 100 * ((days - 1) / 36524)
+        days = (days - 1) % 36524
+        if (days >= 365) days++
+    }
+
+    gy += 4 * (days / 1461)
+    days %= 1461
+
+    if (days > 365) {
+        gy += (days - 1) / 365
+        days = (days - 1) % 365
+    }
+
+    var gd = days + 1
+    val leap = gy % 4 == 0 &&
+        (gy % 100 != 0 || gy % 400 == 0)
+
+    val monthLengths = intArrayOf(
+        0, 31, if (leap) 29 else 28,
+        31, 30, 31, 30, 31, 31, 30, 31, 30, 31
+    )
+
+    var gm = 1
+    while (gm <= 12 && gd > monthLengths[gm]) {
+        gd -= monthLengths[gm]
+        gm++
+    }
+
+    return intArrayOf(gy.toInt(), gm, gd.toInt())
+}
+
+private fun gregorianCalendar(
+    jalaliYear: Int,
+    jalaliMonth: Int,
+    jalaliDay: Int = 1
+): Calendar {
+    val date = jalaliToGregorian(
+        jalaliYear,
+        jalaliMonth,
+        jalaliDay
+    )
+
+    return Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply {
+        clear()
+        set(date[0], date[1] - 1, date[2])
+    }
+}
+
+private fun jalaliMonthLength(year: Int, month: Int): Int {
+    val first = gregorianCalendar(year, month, 1)
+    val nextYear = if (month == 12) year + 1 else year
+    val nextMonth = if (month == 12) 1 else month + 1
+    val next = gregorianCalendar(nextYear, nextMonth, 1)
+
+    val difference = next.timeInMillis - first.timeInMillis
+    return (difference / (24L * 60L * 60L * 1000L)).toInt()
 }
 
 private fun persianDigits(value: Int): String {
@@ -73,44 +137,36 @@ private fun persianDigits(value: Int): String {
 
 @Composable
 fun JalaliCalendarScreen() {
-    val today = remember {
-        PersianCalendar(
-            TimeZone.getDefault(),
-            Locale("fa", "IR")
-        )
+    val todayString = remember { JalaliDates.today() }
+    val todayParts = remember(todayString) {
+        todayString.split("/").mapNotNull { it.toIntOrNull() }
     }
+
+    val todayYear = todayParts.getOrElse(0) { 1400 }
+    val todayMonth = todayParts.getOrElse(1) { 1 }
+    val todayDay = todayParts.getOrElse(2) { 1 }
 
     var selectedYear by remember {
-        mutableStateOf(today.get(Calendar.YEAR))
+        mutableStateOf(todayYear)
     }
-
     var selectedMonth by remember {
-        mutableStateOf(today.get(Calendar.MONTH) + 1)
+        mutableStateOf(todayMonth)
     }
-
     var yearInput by remember {
-        mutableStateOf(today.get(Calendar.YEAR).toString())
+        mutableStateOf(todayYear.toString())
     }
-
     var monthInput by remember {
-        mutableStateOf((today.get(Calendar.MONTH) + 1).toString())
-    }
-
-    val todayYear = today.get(Calendar.YEAR)
-    val todayMonth = today.get(Calendar.MONTH) + 1
-    val todayDay = today.get(Calendar.DAY_OF_MONTH)
-
-    val firstDay = remember(selectedYear, selectedMonth) {
-        persianCalendar(selectedYear, selectedMonth)
+        mutableStateOf(todayMonth.toString())
     }
 
     val daysInMonth = remember(selectedYear, selectedMonth) {
-        firstDay.getActualMaximum(Calendar.DAY_OF_MONTH)
+        jalaliMonthLength(selectedYear, selectedMonth)
     }
 
-    // شنبه اولین روز هفته است.
+    // در تقویم شمسی، شنبه اولین روز هفته است.
     val firstWeekday = remember(selectedYear, selectedMonth) {
-        firstDay.get(Calendar.DAY_OF_WEEK) % 7
+        gregorianCalendar(selectedYear, selectedMonth)
+            .get(Calendar.DAY_OF_WEEK) % 7
     }
 
     val calendarCells = remember(
@@ -234,19 +290,19 @@ fun JalaliCalendarScreen() {
 
         Button(
             onClick = {
-                val y = yearInput.toIntOrNull()
-                val m = monthInput.toIntOrNull()
+                val year = yearInput.toIntOrNull()
+                val month = monthInput.toIntOrNull()
 
                 if (
-                    y != null &&
-                    y in 1..3000 &&
-                    m != null &&
-                    m in 1..12
+                    year != null &&
+                    year in 1..3000 &&
+                    month != null &&
+                    month in 1..12
                 ) {
-                    selectedYear = y
-                    selectedMonth = m
-                    yearInput = y.toString()
-                    monthInput = m.toString()
+                    selectedYear = year
+                    selectedMonth = month
+                    yearInput = year.toString()
+                    monthInput = month.toString()
                 }
             },
             modifier = Modifier.fillMaxWidth()
