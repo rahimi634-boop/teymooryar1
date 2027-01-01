@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.weight
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
@@ -29,6 +30,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import java.util.Calendar
@@ -47,8 +49,15 @@ private val jalaliWeekDays = listOf(
     "چهارشنبه", "پنجشنبه", "جمعه"
 )
 
-private fun persianCalendar(year: Int, month: Int, day: Int = 1): PersianCalendar {
-    return PersianCalendar(TimeZone.getDefault(), Locale("fa", "IR")).apply {
+private fun persianCalendar(
+    year: Int,
+    month: Int,
+    day: Int = 1
+): PersianCalendar {
+    return PersianCalendar(
+        TimeZone.getDefault(),
+        Locale("fa", "IR")
+    ).apply {
         set(Calendar.YEAR, year)
         set(Calendar.MONTH, month - 1)
         set(Calendar.DAY_OF_MONTH, day)
@@ -65,13 +74,27 @@ private fun persianDigits(value: Int): String {
 @Composable
 fun JalaliCalendarScreen() {
     val today = remember {
-        PersianCalendar(TimeZone.getDefault(), Locale("fa", "IR"))
+        PersianCalendar(
+            TimeZone.getDefault(),
+            Locale("fa", "IR")
+        )
     }
 
-    var selectedYear by remember { mutableStateOf(today.get(Calendar.YEAR)) }
-    var selectedMonth by remember { mutableStateOf(today.get(Calendar.MONTH) + 1) }
-    var yearInput by remember { mutableStateOf(today.get(Calendar.YEAR).toString()) }
-    var monthInput by remember { mutableStateOf((today.get(Calendar.MONTH) + 1).toString()) }
+    var selectedYear by remember {
+        mutableStateOf(today.get(Calendar.YEAR))
+    }
+
+    var selectedMonth by remember {
+        mutableStateOf(today.get(Calendar.MONTH) + 1)
+    }
+
+    var yearInput by remember {
+        mutableStateOf(today.get(Calendar.YEAR).toString())
+    }
+
+    var monthInput by remember {
+        mutableStateOf((today.get(Calendar.MONTH) + 1).toString())
+    }
 
     val todayYear = today.get(Calendar.YEAR)
     val todayMonth = today.get(Calendar.MONTH) + 1
@@ -80,6 +103,7 @@ fun JalaliCalendarScreen() {
     val firstDay = remember(selectedYear, selectedMonth) {
         persianCalendar(selectedYear, selectedMonth)
     }
+
     val daysInMonth = remember(selectedYear, selectedMonth) {
         firstDay.getActualMaximum(Calendar.DAY_OF_MONTH)
     }
@@ -90,7 +114,10 @@ fun JalaliCalendarScreen() {
     }
 
     val calendarCells = remember(
-        selectedYear, selectedMonth, daysInMonth, firstWeekday
+        selectedYear,
+        selectedMonth,
+        daysInMonth,
+        firstWeekday
     ) {
         List(firstWeekday) { 0 } + (1..daysInMonth).toList()
     }
@@ -182,7 +209,11 @@ fun JalaliCalendarScreen() {
         ) {
             OutlinedTextField(
                 value = monthInput,
-                onValueChange = { monthInput = it.filter(Char::isDigit).take(2) },
+                onValueChange = {
+                    monthInput = JalaliDates.asciiDigits(it)
+                        .filter { ch -> ch in '0'..'9' }
+                        .take(2)
+                },
                 label = { Text("ماه (۱ تا ۱۲)") },
                 modifier = Modifier.weight(1f),
                 singleLine = true
@@ -190,7 +221,11 @@ fun JalaliCalendarScreen() {
 
             OutlinedTextField(
                 value = yearInput,
-                onValueChange = { yearInput = it.filter(Char::isDigit).take(4) },
+                onValueChange = {
+                    yearInput = JalaliDates.asciiDigits(it)
+                        .filter { ch -> ch in '0'..'9' }
+                        .take(4)
+                },
                 label = { Text("سال") },
                 modifier = Modifier.weight(1f),
                 singleLine = true
@@ -202,9 +237,16 @@ fun JalaliCalendarScreen() {
                 val y = yearInput.toIntOrNull()
                 val m = monthInput.toIntOrNull()
 
-                if (y != null && y in 1..3000 && m != null && m in 1..12) {
+                if (
+                    y != null &&
+                    y in 1..3000 &&
+                    m != null &&
+                    m in 1..12
+                ) {
                     selectedYear = y
                     selectedMonth = m
+                    yearInput = y.toString()
+                    monthInput = m.toString()
                 }
             },
             modifier = Modifier.fillMaxWidth()
@@ -219,7 +261,7 @@ fun JalaliCalendarScreen() {
                 Text(
                     text = day,
                     modifier = Modifier.weight(1f),
-                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                    textAlign = TextAlign.Center,
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Bold
                 )
@@ -230,7 +272,9 @@ fun JalaliCalendarScreen() {
 
         LazyVerticalGrid(
             columns = GridCells.Fixed(7),
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(3.dp),
             verticalArrangement = Arrangement.spacedBy(5.dp)
         ) {
@@ -238,7 +282,8 @@ fun JalaliCalendarScreen() {
                 if (day == 0) {
                     Spacer(modifier = Modifier.height(44.dp))
                 } else {
-                    val isToday = selectedYear == todayYear &&
+                    val isToday =
+                        selectedYear == todayYear &&
                         selectedMonth == todayMonth &&
                         day == todayDay
 
@@ -246,13 +291,14 @@ fun JalaliCalendarScreen() {
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(44.dp),
-                        colors = androidx.compose.material3.CardDefaults.cardColors(
-                            containerColor = if (isToday) {
-                                MaterialTheme.colorScheme.primary
-                            } else {
-                                MaterialTheme.colorScheme.surfaceVariant
-                            }
-                        )
+                        colors = androidx.compose.material3.CardDefaults
+                            .cardColors(
+                                containerColor = if (isToday) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    MaterialTheme.colorScheme.surfaceVariant
+                                }
+                            )
                     ) {
                         Column(
                             modifier = Modifier.fillMaxSize(),
@@ -261,10 +307,16 @@ fun JalaliCalendarScreen() {
                         ) {
                             Text(
                                 text = persianDigits(day),
-                                color = if (isToday) Color.White
-                                else MaterialTheme.colorScheme.onSurfaceVariant,
-                                fontWeight = if (isToday) FontWeight.Bold
-                                else FontWeight.Normal,
+                                color = if (isToday) {
+                                    Color.White
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                },
+                                fontWeight = if (isToday) {
+                                    FontWeight.Bold
+                                } else {
+                                    FontWeight.Normal
+                                },
                                 fontSize = 16.sp
                             )
                         }
@@ -274,4 +326,3 @@ fun JalaliCalendarScreen() {
         }
     }
 }
-
