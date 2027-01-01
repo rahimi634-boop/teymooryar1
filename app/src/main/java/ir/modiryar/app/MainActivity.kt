@@ -1,4 +1,3 @@
-
 package ir.modiryar.app
 
 import android.content.Context
@@ -48,7 +47,8 @@ private enum class Tab(val title: String) {
     NOTES("یادداشت‌ها"),
     REMINDERS("یادآورها"),
     REPORTS("گزارش‌ها"),
-    BIRTHDAYS("تولدها")
+    BIRTHDAYS("تولدها"),
+    CALENDAR("تقویم")
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -85,6 +85,7 @@ private fun Teymooryar(db: AppDatabase) {
                                         Tab.REMINDERS -> Icons.Default.Notifications
                                         Tab.REPORTS -> Icons.Default.Assessment
                                         Tab.BIRTHDAYS -> Icons.Default.Cake
+                                        Tab.CALENDAR -> Icons.Default.CalendarMonth
                                     },
                                     contentDescription = null
                                 )
@@ -106,6 +107,7 @@ private fun Teymooryar(db: AppDatabase) {
                     Tab.REMINDERS -> RemindersScreen(db)
                     Tab.REPORTS -> ReportsScreen(db)
                     Tab.BIRTHDAYS -> BirthdaysScreen(db)
+                    Tab.CALENDAR -> JalaliCalendarScreen()
                 }
             }
         }
