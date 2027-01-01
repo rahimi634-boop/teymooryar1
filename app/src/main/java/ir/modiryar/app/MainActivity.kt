@@ -106,7 +106,7 @@ private fun Teymooryar(db: AppDatabase) {
                     Tab.NOTES -> NotesScreen(db)
                     Tab.REMINDERS -> RemindersScreen(db)
                     Tab.REPORTS -> ReportsScreen(db)
-                    Tab.BIRTHDAYS -> BirthdaysScreen(db)
+                    Tab.BIRTHDAYS -> AdvancedBirthdaysScreen(db)
                     Tab.CALENDAR -> JalaliCalendarScreen()
                 }
             }
