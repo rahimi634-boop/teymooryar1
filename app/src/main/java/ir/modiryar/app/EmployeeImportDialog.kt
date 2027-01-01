@@ -7,6 +7,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.unit.dp
 import ir.modiryar.app.data.Employee
 
@@ -20,7 +21,35 @@ private enum class ImportMode {
 private data class ImportRecord(
     val employee: Employee,
     val valid: Boolean,
-    val reason: String = ""
+    val reason: String = "",
+    val childrenCountProvided: Boolean = false
+)
+
+private val importHeaders = listOf(
+    "کد ملی",
+    "کد پرسنلی",
+    "نام",
+    "نام خانوادگی",
+    "نام پدر",
+    "جنسیت",
+    "شماره موبایل",
+    "مدرک",
+    "رشته تحصیلی",
+    "سمت",
+    "کد مدرسه",
+    "شهر محل تولد",
+    "تاریخ تولد",
+    "تاریخ استخدام",
+    "محل کار",
+    "نوع تأهل",
+    "تعداد فرزند",
+    "نوع بیمه",
+    "سابقه خدمت",
+    "وضعیت ایثارگری",
+    "وضعیت جاری",
+    "نام واحد سازمانی",
+    "شماره حساب",
+    "شماره شبا"
 )
 
 private val importFieldNames = listOf(
@@ -48,6 +77,15 @@ private val importFieldNames = listOf(
     "شماره حساب",
     "شماره شبا"
 )
+
+private fun normalizeImportHeader(value: String): String {
+    return value
+        .removePrefix("\uFEFF")
+        .trim()
+        .replace('ي', 'ی')
+        .replace('ك', 'ک')
+        .replace("مدرک تحصیلی", "مدرک")
+}
 
 private fun employeeFromImportRow(c: List<String>): Employee {
     fun value(index: Int): String =
@@ -85,16 +123,25 @@ private fun mergeEmployee(
     old: Employee,
     incoming: Employee,
     selectedFields: Set<Int>,
-    updateAll: Boolean
+    updateAll: Boolean,
+    childrenCountProvided: Boolean
 ): Employee {
-    fun use(index: Int, newValue: String, oldValue: String): String {
+    fun use(
+        index: Int,
+        newValue: String,
+        oldValue: String
+    ): String {
         val selected = updateAll || index in selectedFields
-        return if (selected && newValue.isNotBlank()) newValue else oldValue
+        return if (selected && newValue.isNotBlank()) {
+            newValue
+        } else {
+            oldValue
+        }
     }
 
     val children = if (
         (updateAll || 15 in selectedFields) &&
-        incoming.childrenCount >= 0
+        childrenCountProvided
     ) {
         incoming.childrenCount
     } else {
@@ -139,17 +186,23 @@ fun EmployeeImportDialog(
         mutableStateOf(ImportMode.ADD)
     }
 
-    var clearEmpty by remember {
-        mutableStateOf(false)
-    }
-
     val selectedFields = remember {
         mutableStateListOf<Int>().apply {
             addAll(importFieldNames.indices)
         }
     }
 
-    val records = remember(rows) {
+    val headerValid = remember(rows) {
+        val header = rows.firstOrNull() ?: emptyList()
+
+        header.size == 24 &&
+            header.indices.all { index ->
+                normalizeImportHeader(header[index]) ==
+                    normalizeImportHeader(importHeaders[index])
+            }
+    }
+
+    val records = remember(rows, headerValid) {
         val dataRows = rows.drop(1)
         val seen = mutableSetOf<String>()
 
@@ -157,17 +210,33 @@ fun EmployeeImportDialog(
             val employee = employeeFromImportRow(row)
             val code = employee.nationalCode
 
+            val childrenText = row.getOrElse(16) { "" }.trim()
+            val childrenProvided = childrenText.isNotEmpty()
+
             val reason = when {
-                row.size < 14 -> "تعداد ستون‌ها کمتر از حد لازم است"
-                code.isBlank() -> "کد ملی خالی است"
-                !seen.add(code) -> "کد ملی در فایل تکراری است"
+                !headerValid ->
+                    "سرستون‌های فایل معتبر نیستند"
+
+                row.size != 24 ->
+                    "تعداد ستون‌های این ردیف باید دقیقاً ۲۴ باشد"
+
+                code.isBlank() ->
+                    "کد ملی خالی است"
+
+                childrenProvided && childrenText.toIntOrNull() == null ->
+                    "تعداد فرزند باید عدد صحیح باشد"
+
+                !seen.add(code) ->
+                    "کد ملی در فایل تکراری است"
+
                 else -> ""
             }
 
             ImportRecord(
                 employee = employee,
                 valid = reason.isEmpty(),
-                reason = reason
+                reason = reason,
+                childrenCountProvided = childrenProvided
             )
         }
     }
@@ -184,47 +253,59 @@ fun EmployeeImportDialog(
         it.employee.nationalCode !in existingByCode
     }
 
-    val duplicateCount = validRecords.count {
+    val existingCount = validRecords.count {
         it.employee.nationalCode in existingByCode
+    }
+
+    val duplicateInFileCount = records.count {
+        it.reason == "کد ملی در فایل تکراری است"
     }
 
     val invalidCount = records.count { !it.valid }
 
     val preparedEmployees = remember(
         records,
-        existingEmployees,
+        existingByCode,
         mode,
-        selectedFields.toList(),
-        clearEmpty
+        selectedFields.toList()
     ) {
-        val valid = validRecords.map { it.employee }
+        val valid = validRecords
         val selected = selectedFields.toSet()
 
         when (mode) {
             ImportMode.ADD -> {
-                valid.filter {
-                    it.nationalCode !in existingByCode
-                }
+                valid
+                    .filter {
+                        it.employee.nationalCode !in existingByCode
+                    }
+                    .map { it.employee }
             }
 
             ImportMode.REPLACE -> {
-                valid
+                valid.map { it.employee }
             }
 
             ImportMode.UPDATE_ALL,
             ImportMode.UPDATE_SELECTED -> {
                 val updateAll = mode == ImportMode.UPDATE_ALL
 
-                valid.mapNotNull { incoming ->
-                    val old = existingByCode[incoming.nationalCode]
-                        ?: return@mapNotNull null
+                if (!updateAll && selected.isEmpty()) {
+                    emptyList()
+                } else {
+                    valid.mapNotNull { record ->
+                        val incoming = record.employee
+                        val old = existingByCode[incoming.nationalCode]
+                            ?: return@mapNotNull null
 
-                    mergeEmployee(
-                        old = old,
-                        incoming = incoming,
-                        selectedFields = selected,
-                        updateAll = updateAll
-                    )
+                        mergeEmployee(
+                            old = old,
+                            incoming = incoming,
+                            selectedFields = selected,
+                            updateAll = updateAll,
+                            childrenCountProvided =
+                                record.childrenCountProvided
+                        )
+                    }
                 }
             }
         }
@@ -243,8 +324,17 @@ fun EmployeeImportDialog(
             ) {
                 Text("تعداد ردیف‌های فایل: ${records.size}")
                 Text("رکوردهای جدید: $newCount")
-                Text("کدهای موجود در سامانه: $duplicateCount")
+                Text("کارکنان موجود برای به‌روزرسانی: $existingCount")
+                Text("کد ملی تکراری در فایل: $duplicateInFileCount")
                 Text("رکوردهای نامعتبر: $invalidCount")
+
+                if (!headerValid) {
+                    Text(
+                        "سرستون فایل با قالب ۲۴ ستونی تیموریار مطابقت ندارد. ورود اطلاعات امکان‌پذیر نیست.",
+                        color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
 
                 HorizontalDivider(
                     modifier = Modifier.padding(vertical = 8.dp)
@@ -263,7 +353,7 @@ fun EmployeeImportDialog(
                 ).forEach { (value, label) ->
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
                         RadioButton(
                             selected = mode == value,
@@ -288,7 +378,7 @@ fun EmployeeImportDialog(
                         items(importFieldNames.indices.toList()) { index ->
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Checkbox(
                                     checked = index in selectedFields,
@@ -308,19 +398,11 @@ fun EmployeeImportDialog(
                     }
                 }
 
-                Row(
-                    verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
-                ) {
-                    Checkbox(
-                        checked = clearEmpty,
-                        onCheckedChange = { clearEmpty = it },
-                        enabled = false
-                    )
-                    Text(
-                        "سلول‌های خالی اطلاعات قبلی را پاک نکنند",
-                        style = MaterialTheme.typography.bodySmall
-                    )
-                }
+                Text(
+                    "سلول‌های خالی در به‌روزرسانی، اطلاعات قبلی را حفظ می‌کنند.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
 
                 HorizontalDivider(
                     modifier = Modifier.padding(vertical = 8.dp)
@@ -391,7 +473,7 @@ fun EmployeeImportDialog(
                         mode == ImportMode.REPLACE
                     )
                 },
-                enabled = preparedEmployees.isNotEmpty()
+                enabled = headerValid && preparedEmployees.isNotEmpty()
             ) {
                 Text("تأیید و ادامه")
             }
@@ -403,4 +485,3 @@ fun EmployeeImportDialog(
         }
     )
 }
-
