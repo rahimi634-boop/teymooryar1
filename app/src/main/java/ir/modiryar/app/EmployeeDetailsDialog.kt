@@ -71,7 +71,7 @@ fun EmployeeDetailsDialog(
             base.hireDateJalali,
             base.workplace,
             base.maritalStatus,
-            base.childrenCount.toString(),
+            if (base.childrenCount == 0) "" else base.childrenCount.toString(),
             base.insuranceType,
             base.serviceRecord,
             base.isargariStatus,
@@ -151,4 +151,3 @@ fun EmployeeDetailsDialog(
         }
     )
 }
-
