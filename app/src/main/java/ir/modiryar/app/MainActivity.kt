@@ -1,3 +1,4 @@
+
 package ir.modiryar.app
 
 import android.content.Context
@@ -126,6 +127,8 @@ private fun StaffScreen(db: AppDatabase) {
     var selected by remember { mutableStateOf<Employee?>(null) }
     var formOpen by remember { mutableStateOf(false) }
 
+    var importRows by remember { mutableStateOf<List<List<String>>?>(null) }
+
     val import = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument()
     ) { uri ->
@@ -133,11 +136,9 @@ private fun StaffScreen(db: AppDatabase) {
             scope.launch {
                 try {
                     val bytes = withContext(Dispatchers.IO) {
-                        context.contentResolver
-                            .openInputStream(uri)!!
+                        context.contentResolver.openInputStream(uri)!!
                             .use { it.readBytes() }
                     }
-
                     val rows = if (
                         bytes.size >= 2 &&
                         bytes[0] == 'P'.code.toByte() &&
@@ -147,58 +148,13 @@ private fun StaffScreen(db: AppDatabase) {
                     } else {
                         readCsv(bytes.toString(Charsets.UTF_8))
                     }
-
-                    val dataRows = rows.drop(1)
-                    var imported = 0
-
-                    dataRows.forEach { c ->
-                        if (c.size >= 14 && c[0].isNotBlank()) {
-                            val item = Employee(
-                                nationalCode = c.getOrElse(0) { "" }.trim(),
-                                personnelCode = c.getOrElse(1) { "" }.trim(),
-                                firstName = c.getOrElse(2) { "" }.trim(),
-                                lastName = c.getOrElse(3) { "" }.trim(),
-                                fatherName = c.getOrElse(4) { "" }.trim(),
-                                gender = c.getOrElse(5) { "" }.trim(),
-                                phone = c.getOrElse(6) { "" }.trim(),
-                                education = c.getOrElse(7) { "" }.trim(),
-                                fieldOfStudy = c.getOrElse(8) { "" }.trim(),
-                                jobTitle = c.getOrElse(9) { "" }.trim(),
-                                schoolCode = c.getOrElse(10) { "" }.trim(),
-                                birthCity = c.getOrElse(11) { "" }.trim(),
-                                birthDateJalali = c.getOrElse(12) { "" }.trim(),
-                                hireDateJalali = c.getOrElse(13) { "" }.trim(),
-                                workplace = c.getOrElse(14) { "" }.trim(),
-                                maritalStatus = c.getOrElse(15) { "" }.trim(),
-                                childrenCount = c.getOrElse(16) { "0" }
-                                    .trim().toIntOrNull() ?: 0,
-                                insuranceType = c.getOrElse(17) { "" }.trim(),
-                                serviceRecord = c.getOrElse(18) { "" }.trim(),
-                                isargariStatus = c.getOrElse(19) { "" }.trim(),
-                                currentStatus = c.getOrElse(20) { "" }.trim(),
-                                organizationalUnit = c.getOrElse(21) { "" }.trim(),
-                                accountNumber = c.getOrElse(22) { "" }.trim(),
-                                iban = c.getOrElse(23) { "" }.trim()
-                            )
-
-                            runCatching {
-                                db.employees().insert(item)
-                                imported++
-                            }
-                        }
+                    if (rows.size < 2) {
+                        Toast.makeText(context, "فایل خالی است یا ردیفی برای ورود ندارد.", Toast.LENGTH_LONG).show()
+                    } else {
+                        importRows = rows
                     }
-
-                    Toast.makeText(
-                        context,
-                        "$imported ردیف وارد شد.",
-                        Toast.LENGTH_LONG
-                    ).show()
                 } catch (e: Exception) {
-                    Toast.makeText(
-                        context,
-                        "خطا در خواندن فایل: ${e.message}",
-                        Toast.LENGTH_LONG
-                    ).show()
+                    Toast.makeText(context, "خطا در خواندن فایل: ${e.message}", Toast.LENGTH_LONG).show()
                 }
             }
         }
@@ -366,6 +322,44 @@ private fun StaffScreen(db: AppDatabase) {
                         Toast.makeText(
                             context,
                             "خطا در ذخیره اطلاعات: ${e.message}",
+                            Toast.LENGTH_LONG
+                        ).show()
+                    }
+                }
+            }
+        )
+    }
+
+    val rowsForImport = importRows
+    if (rowsForImport != null) {
+        EmployeeImportDialog(
+            rows = rowsForImport,
+            existingEmployees = staff,
+            onDismiss = { importRows = null },
+            onImport = { employees, replaceAll ->
+                scope.launch {
+                    try {
+                        if (replaceAll) {
+                            db.replaceAllEmployees(employees)
+                        } else {
+                            employees.forEach { employee ->
+                                if (employee.id == 0L) {
+                                    db.employees().insert(employee)
+                                } else {
+                                    db.employees().update(employee)
+                                }
+                            }
+                        }
+                        Toast.makeText(
+                            context,
+                            "${employees.size} رکورد با موفقیت اعمال شد.",
+                            Toast.LENGTH_LONG
+                        ).show()
+                        importRows = null
+                    } catch (e: Exception) {
+                        Toast.makeText(
+                            context,
+                            "خطا در اعمال اطلاعات: ${e.message}",
                             Toast.LENGTH_LONG
                         ).show()
                     }
