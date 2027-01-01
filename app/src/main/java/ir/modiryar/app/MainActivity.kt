@@ -242,10 +242,10 @@ private fun StaffScreen(db: AppDatabase) {
             }
         }
 
-        Text(
-            "تعداد همکاران: ${staff.size}",
-            style = MaterialTheme.typography.titleMedium,
-            modifier = Modifier.padding(vertical = 8.dp)
+       DeleteAllEmployeesAction(
+    db = db,
+    employeeCount = staff.size
+)
         )
 
         val filtered = staff.filter {
